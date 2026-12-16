@@ -1,208 +1,146 @@
-// NavBar.jsx
-import { useEffect, useState } from 'react'
-import { Link, useResolvedPath } from 'react-router-dom'
-import { ShoppingBagIcon, MenuIcon, XIcon, LogInIcon, LogOutIcon, ShieldCheckIcon } from 'lucide-react'
-import ThemeSelector from './ThemeSelector'
-import { useProductStore } from '../store/useProductStore';
-import { useAuthStore } from '../store/useAuthStore';
-import AuthModal from './AuthModal';
-import NotificationBell from './NotificationBell';
+import { useState } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { LogInIcon, LogOutIcon, MenuIcon, ShoppingBagIcon, UserIcon, XIcon } from "lucide-react";
+import { LABELS } from "../constants/labels";
+import { useLogout } from "../hooks/useAuth";
+import { useUnreadMessageCount } from "../hooks/useChat";
+import { useAuthStore } from "../store/useAuthStore";
+import { useUiStore } from "../store/useUiStore";
+import NotificationBell from "./NotificationBell";
+import ThemeSelector from "./ThemeSelector";
 
-function NavBar() {
-  const products = useProductStore(state => state.products);
-  const { user, logout } = useAuthStore();
-  const { pathname } = useResolvedPath()
-  const isHomePage = pathname === '/'
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+const linkClass = ({ isActive }) =>
+  `px-3 py-2 rounded-lg font-semibold transition-colors flex items-center gap-2 ${
+    isActive ? "bg-primary text-primary-content" : "hover:bg-primary/10 hover:text-primary"
+  }`;
 
-  const navLinks = [
-    { name: 'Mana', path: '/' },
-    { name: "Waay'ee keenya", path: '/about' },
-    { name: 'Tajaajiloota', path: '/services' },
-    { name: 'Nu Qunamuuf', path: '/contact' },
-    { name: "Galma'a ajajadha", path: '/track-order' },
+function buildNavLinks(user, unreadMessages) {
+  const links = [
+    { to: "/", label: LABELS.navHome, end: true },
+    { to: "/track-order", label: user?.role === "admin" ? LABELS.navAdmin : LABELS.navMyOrders },
   ];
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [pathname]);
-
-  const handleNavLinkClick = () => {
-    setMobileMenuOpen(false);
-  };
-
-  return (
-    <div className='bg-base-100/95 backdrop-blur-md border-b border-base-content/10 sticky top-0 z-50 shadow-sm'>
-        <div className='max-w-7xl mx-auto'>
-            <div className='navbar px-2 sm:px-4 py-2 sm:py-3 min-h-[4rem] sm:min-h-[5rem]'>
-
-              {/* LOGO */}
-              <div className="flex-none">
-                <Link to="/" className="hover:opacity-80 transition-opacity" onClick={handleNavLinkClick}>
-                  <div className="flex items-center gap-1.5 sm:gap-3">
-                    <div className="hidden sm:flex flex-col min-w-0">
-                      <span className="font-bold text-sm sm:text-lg md:text-xl leading-tight bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary truncate">
-                       
-                      </span>
-                      <span className="hidden sm:block text-xs md:text-sm text-base-content/70 font-medium truncate">
-                       
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              </div>
-
-              {/* NAVIGATION LINKS - Desktop */}
-              <div className="flex-1 hidden lg:flex justify-center">
-                <ul className="menu menu-horizontal px-1 gap-2">
-                  {navLinks.map((link) => (
-                    <li key={link.path}>
-                      <Link 
-                        to={link.path}
-                        className={`text-base font-semibold px-4 py-2 rounded-lg transition-all duration-200 ${
-                          pathname === link.path 
-                            ? 'bg-primary text-primary-content shadow-md' 
-                            : 'hover:bg-primary/10 hover:text-primary'
-                        }`}
-                      >
-                        {link.name}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {/* MOBILE MENU */}
-              <div className="flex-1 lg:hidden flex justify-end relative">
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-square"
-                  onClick={() => setMobileMenuOpen((open) => !open)}
-                  aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
-                  aria-expanded={mobileMenuOpen}
-                >
-                  {mobileMenuOpen ? <XIcon className="size-6" /> : <MenuIcon className="size-6" />}
-                </button>
-
-                {mobileMenuOpen && (
-                  <>
-                    <button
-                      type="button"
-                      className="fixed inset-0 z-[55] bg-black/20 lg:hidden"
-                      aria-label="Close menu"
-                      onClick={() => setMobileMenuOpen(false)}
-                    />
-                    <ul className="absolute right-0 top-full z-[60] menu p-3 shadow-xl bg-base-100 rounded-box w-64 mt-2 border border-base-300">
-                      {navLinks.map((link) => (
-                        <li key={link.path}>
-                          <Link 
-                            to={link.path}
-                            onClick={handleNavLinkClick}
-                            className={`text-base font-semibold py-3 rounded-lg ${
-                              pathname === link.path ? 'bg-primary text-primary-content' : ''
-                            }`}
-                          >
-                            {link.name}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </div>
-
-              {/* RIGHT SECTION */}
-              <div className="flex-none flex items-center gap-1 sm:gap-2">
-                {/* Desktop: Always show notifications and theme */}
-                <div className="hidden sm:flex items-center gap-2">
-                  <NotificationBell />
-                  <ThemeSelector />
-                </div>
-                
-                {user ? (
-                  <div className="dropdown dropdown-end">
-                    <label tabIndex={0} className="btn btn-ghost btn-circle btn-sm sm:btn-md avatar">
-                      <div className="w-8 sm:w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                        <ShieldCheckIcon className="size-4 sm:size-5 text-primary" />
-                      </div>
-                    </label>
-                    <ul tabIndex={0} className="mt-3 z-[60] p-3 shadow-xl menu menu-compact dropdown-content bg-base-100 rounded-box w-56 sm:w-64 border border-base-300">
-                      <li className="menu-title px-2 py-1">
-                        <span className="text-sm sm:text-base font-bold truncate">{user.full_name}</span>
-                      </li>
-                      <li className="disabled px-2 py-1">
-                        <span className="text-xs text-base-content/60 capitalize flex items-center gap-2">
-                          <ShieldCheckIcon className="size-4 flex-shrink-0" />
-                          <span className="truncate">{user.role}</span>
-                        </span>
-                      </li>
-                      <div className="divider my-1"></div>
-                      
-                      {/* Mobile-only: Show notification and theme in dropdown */}
-                      <div className="sm:hidden">
-                        <li className="pointer-events-none">
-                          <div className="flex items-center justify-between py-2">
-                            <span className="text-xs font-medium">Beeksisa</span>
-                            <div className="pointer-events-auto">
-                              <NotificationBell />
-                            </div>
-                          </div>
-                        </li>
-                        <li className="pointer-events-none">
-                          <div className="flex items-center justify-between py-2">
-                            <span className="text-xs font-medium">Theme</span>
-                            <div className="pointer-events-auto">
-                              <ThemeSelector />
-                            </div>
-                          </div>
-                        </li>
-                        <div className="divider my-1"></div>
-                      </div>
-                      
-                      <li>
-                        <button type="button" onClick={logout} className="text-error hover:bg-error/10 flex items-center gap-2 py-3">
-                          <LogOutIcon className="size-4 flex-shrink-0" />
-                          <span>Ba'i</span>
-                        </button>
-                      </li>
-                    </ul>
-                  </div>
-                ) : (
-                  <>
-                    {/* Mobile: Show notifications and theme when NOT logged in */}
-                    <div className="flex sm:hidden items-center gap-1">
-                      <NotificationBell />
-                      <ThemeSelector />
-                    </div>
-                    
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm px-2 sm:px-4"
-                      onClick={() => document.getElementById("auth_modal")?.showModal()}
-                    >
-                      <LogInIcon className="size-4" />
-                      <span className="hidden sm:inline ml-1">SEENA</span>
-                    </button>
-                  </>
-                )}
-                
-                {isHomePage && (
-                  <Link to="/" className="indicator" onClick={handleNavLinkClick}>
-                    <div className="btn btn-ghost btn-circle btn-sm sm:btn-md hover:bg-primary/10">
-                      <ShoppingBagIcon className="size-5 sm:size-6" />
-                      <span className="badge badge-xs sm:badge-sm badge-primary indicator-item font-bold">
-                        {products?.length} 
-                      </span>
-                    </div>
-                  </Link>
-                )}
-              </div>
-
-            </div>
-        </div>
-        <AuthModal />
-    </div>
-  )
+  if (user) links.push({ to: "/messages", label: LABELS.navMessages, badge: unreadMessages });
+  links.push(
+    { to: "/about", label: LABELS.navAbout },
+    { to: "/services", label: LABELS.navServices },
+    { to: "/contact", label: LABELS.navContact }
+  );
+  return links;
 }
 
-export default NavBar
+function NavLinkItem({ link, onClick }) {
+  return (
+    <NavLink to={link.to} end={link.end} className={linkClass} onClick={onClick}>
+      {link.label}
+      {link.badge > 0 && <span className="badge badge-error badge-sm">{link.badge > 9 ? "9+" : link.badge}</span>}
+    </NavLink>
+  );
+}
+
+function UserMenu({ user }) {
+  const logout = useLogout();
+  return (
+    <div className="dropdown dropdown-end">
+      <button type="button" tabIndex={0} className="btn btn-ghost btn-circle avatar placeholder" aria-label={user.full_name}>
+        <div className="bg-primary text-primary-content rounded-full w-9">
+          <span className="text-sm font-bold">{user.full_name?.charAt(0)?.toUpperCase() || <UserIcon className="size-4" />}</span>
+        </div>
+      </button>
+      <ul tabIndex={0} className="mt-3 z-[60] p-2 shadow-xl menu dropdown-content bg-base-100 rounded-box w-60 border border-base-300">
+        <li className="menu-title">
+          <span className="truncate text-base-content">{user.full_name}</span>
+          <span className="text-xs font-normal">
+            {user.role === "admin" ? LABELS.roleAdmin : LABELS.roleCustomer} · {user.phone_number}
+          </span>
+        </li>
+        <li>
+          <Link to="/track-order">
+            <ShoppingBagIcon className="size-4" />
+            {user.role === "admin" ? LABELS.navAdmin : LABELS.navMyOrders}
+          </Link>
+        </li>
+        <li>
+          <button type="button" onClick={logout} className="text-error">
+            <LogOutIcon className="size-4" />
+            {LABELS.logout}
+          </button>
+        </li>
+      </ul>
+    </div>
+  );
+}
+
+function NavBar() {
+  const user = useAuthStore((s) => s.user);
+  const openAuthModal = useUiStore((s) => s.openAuthModal);
+  const unreadMessages = useUnreadMessageCount();
+  const [mobileMenu, setMobileMenu] = useState({ open: false, path: null });
+  const { pathname } = useLocation();
+  const links = buildNavLinks(user, unreadMessages);
+
+  // Menu closes automatically on navigation (it is tied to the path it was opened on).
+  const mobileOpen = mobileMenu.open && mobileMenu.path === pathname;
+  const closeMenu = () => setMobileMenu({ open: false, path: null });
+
+  return (
+    <header className="bg-base-100 border-b border-base-content/10 sticky top-0 z-50 shadow-sm">
+      <div className="max-w-7xl mx-auto navbar px-2 sm:px-4 min-h-[4rem] gap-2">
+        <div className="flex-none">
+          <Link to="/" className="flex items-center gap-2 px-2 hover:opacity-80 transition-opacity" aria-label={LABELS.navHome}>
+            <span className="size-9 rounded-xl bg-primary text-primary-content flex items-center justify-center font-black text-lg">F</span>
+            <span className="font-bold text-xl bg-clip-text text-transparent bg-gradient-to-r from-primary to-secondary">Fira</span>
+          </Link>
+        </div>
+
+        <nav className="flex-1 hidden lg:flex justify-center" aria-label="Main">
+          <ul className="flex items-center gap-1">
+            {links.map((link) => (
+              <li key={link.to}><NavLinkItem link={link} /></li>
+            ))}
+          </ul>
+        </nav>
+        <div className="flex-1 lg:hidden" />
+
+        <div className="flex-none flex items-center gap-1">
+          <NotificationBell />
+          <ThemeSelector />
+          {user ? (
+            <UserMenu user={user} />
+          ) : (
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => openAuthModal("login")}>
+              <LogInIcon className="size-4" />
+              <span className="hidden sm:inline">{LABELS.signIn}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-ghost btn-square lg:hidden"
+            onClick={() => (mobileOpen ? closeMenu() : setMobileMenu({ open: true, path: pathname }))}
+            aria-label={mobileOpen ? LABELS.closeMenu : LABELS.openMenu}
+            aria-expanded={mobileOpen}
+          >
+            <span className="indicator">
+              {mobileOpen ? <XIcon className="size-6" /> : <MenuIcon className="size-6" />}
+              {!mobileOpen && unreadMessages > 0 && <span className="badge badge-error badge-xs indicator-item" />}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {mobileOpen && (
+        <>
+          <button type="button" className="fixed inset-0 top-16 z-40 bg-black/30 lg:hidden" aria-label={LABELS.closeMenu} onClick={closeMenu} />
+          <nav className="lg:hidden absolute left-0 right-0 top-full z-50 bg-base-100 border-b border-base-300 shadow-xl" aria-label="Mobile">
+            <ul className="p-3 space-y-1">
+              {links.map((link) => (
+                <li key={link.to}><NavLinkItem link={link} onClick={closeMenu} /></li>
+              ))}
+            </ul>
+          </nav>
+        </>
+      )}
+    </header>
+  );
+}
+
+export default NavBar;

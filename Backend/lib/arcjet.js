@@ -21,11 +21,14 @@ export const aj = arcjet({
         // See full list: https://arcjet.com/bot-list
       ],
     }),
-    // Rate limiting: 5 requests per 10s, burst up to 10
+    // Rate limiting per IP. A single page load (products, orders, notifications,
+    // conversations, messages) plus background refreshes needs more than the old
+    // 5 req/10s, which throttled normal users. 30 req/10s with a burst of 60
+    // still blocks scraping/brute-force bursts.
     tokenBucket({
       mode: isDev ? "DRY_RUN" : "LIVE",
-      refillRate: 5,
-      capacity: 10,
+      refillRate: 30,
+      capacity: 60,
       interval: 10,
     }),
   ],

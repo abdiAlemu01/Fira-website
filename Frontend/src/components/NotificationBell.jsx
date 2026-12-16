@@ -1,25 +1,49 @@
-import { useEffect, useState } from "react";
-import { BellIcon, CheckCheckIcon } from "lucide-react";
-import { useAuthStore } from "../store/useAuthStore";
-import { useNotificationStore } from "../store/useNotificationStore";
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { BellIcon, CheckCheckIcon, MessageCircleIcon, PackageCheckIcon, PackageIcon, PackageXIcon } from "lucide-react";
 import { LABELS } from "../constants/labels";
+import { formatShortTimestamp } from "../lib/format";
+import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications } from "../hooks/useNotifications";
+import { useAuthStore } from "../store/useAuthStore";
+
+const ICONS = {
+  order_placed: PackageIcon,
+  order_accepted: PackageCheckIcon,
+  order_rejected: PackageXIcon,
+  new_message: MessageCircleIcon,
+  contact_message: MessageCircleIcon,
+};
+
+// Where a notification takes the user when clicked.
+const targetFor = (notification, isAdmin) => {
+  if (notification.type === "new_message") {
+    return notification.order_id && !isAdmin ? `/messages?order=${notification.order_id}` : "/messages";
+  }
+  return "/track-order";
+};
 
 function NotificationBell() {
-  const user = useAuthStore((state) => state.user);
-  const { notifications, unreadCount, fetchNotifications, markRead, markAllRead } =
-    useNotificationStore();
+  const user = useAuthStore((s) => s.user);
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
-
-  useEffect(() => {
-    if (!user) return;
-    fetchNotifications();
-  }, [user, fetchNotifications]);
+  const { data, refetch } = useNotifications();
+  const markRead = useMarkNotificationRead();
+  const markAllRead = useMarkAllNotificationsRead();
 
   if (!user) return null;
 
-  const handleOpen = () => {
-    setOpen((prev) => !prev);
-    if (!open) fetchNotifications();
+  const notifications = data?.notifications || [];
+  const unreadCount = data?.unreadCount || 0;
+
+  const toggle = () => {
+    if (!open) refetch();
+    setOpen((value) => !value);
+  };
+
+  const handleClick = (notification) => {
+    if (!notification.read_at) markRead.mutate(notification.id);
+    setOpen(false);
+    navigate(targetFor(notification, user.role === "admin"));
   };
 
   return (
@@ -27,66 +51,58 @@ function NotificationBell() {
       <button
         type="button"
         className="btn btn-ghost btn-circle"
-        onClick={handleOpen}
-        aria-label="Notifications"
+        onClick={toggle}
+        aria-label={`${LABELS.notifications}${unreadCount ? ` (${unreadCount})` : ""}`}
+        aria-expanded={open}
       >
-        <BellIcon className="size-5" />
-        {unreadCount > 0 && (
-          <span className="badge badge-error badge-xs absolute -top-0.5 -right-0.5">
-            {unreadCount > 9 ? "9+" : unreadCount}
-          </span>
-        )}
+        <div className="indicator">
+          <BellIcon className="size-5" />
+          {unreadCount > 0 && (
+            <span className="badge badge-error badge-xs indicator-item">{unreadCount > 9 ? "9+" : unreadCount}</span>
+          )}
+        </div>
       </button>
 
       {open && (
         <>
-          <button
-            type="button"
-            className="fixed inset-0 z-40"
-            aria-label="Close notifications"
-            onClick={() => setOpen(false)}
-          />
-          <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] bg-base-100 rounded-box shadow-xl border border-base-300 overflow-hidden">
+          <button type="button" className="fixed inset-0 z-40 cursor-default" aria-label={LABELS.close} onClick={() => setOpen(false)} />
+          <div className="fixed sm:absolute left-2 right-2 sm:left-auto sm:right-0 top-16 sm:top-full z-50 sm:mt-2 sm:w-80 bg-base-100 rounded-box shadow-xl border border-base-300 overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-base-300 bg-base-200">
               <span className="font-semibold text-sm">{LABELS.notifications}</span>
               {unreadCount > 0 && (
-                <button
-                  type="button"
-                  className="btn btn-xs btn-ghost gap-1"
-                  onClick={markAllRead}
-                >
+                <button type="button" className="btn btn-xs btn-ghost gap-1" onClick={() => markAllRead.mutate()}>
                   <CheckCheckIcon className="size-3" />
                   {LABELS.markAllRead}
                 </button>
               )}
             </div>
-            <ul className="max-h-72 overflow-y-auto">
+            <ul className="max-h-80 overflow-y-auto">
               {notifications.length === 0 ? (
-                <li className="px-4 py-6 text-center text-sm text-base-content/60">
-                  {LABELS.noNotifications}
-                </li>
+                <li className="px-4 py-8 text-center text-sm text-base-content/60">{LABELS.noNotifications}</li>
               ) : (
-                notifications.map((notification) => (
-                  <li key={notification.id}>
-                    <button
-                      type="button"
-                      className={`w-full text-left px-4 py-3 hover:bg-base-200 transition-colors border-b border-base-300/50 ${
-                        !notification.read_at ? "bg-primary/5" : ""
-                      }`}
-                      onClick={() => {
-                        if (!notification.read_at) markRead(notification.id);
-                      }}
-                    >
-                      <p className="font-medium text-sm">{notification.title}</p>
-                      <p className="text-xs text-base-content/70 mt-0.5 line-clamp-2">
-                        {notification.body}
-                      </p>
-                      <p className="text-[10px] text-base-content/50 mt-1">
-                        {new Date(notification.created_at).toLocaleString()}
-                      </p>
-                    </button>
-                  </li>
-                ))
+                notifications.map((notification) => {
+                  const Icon = ICONS[notification.type] || BellIcon;
+                  const unread = !notification.read_at;
+                  return (
+                    <li key={notification.id}>
+                      <button
+                        type="button"
+                        className={`w-full text-left px-4 py-3 flex gap-3 hover:bg-base-200 transition-colors border-b border-base-300/50 ${unread ? "bg-primary/5" : ""}`}
+                        onClick={() => handleClick(notification)}
+                      >
+                        <Icon className={`size-5 shrink-0 mt-0.5 ${unread ? "text-primary" : "text-base-content/40"}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className={`block text-sm ${unread ? "font-semibold" : "font-medium"}`}>{notification.title}</span>
+                          {notification.body && (
+                            <span className="block text-xs text-base-content/70 mt-0.5 line-clamp-2">{notification.body}</span>
+                          )}
+                          <span className="block text-[10px] text-base-content/50 mt-1">{formatShortTimestamp(notification.created_at)}</span>
+                        </span>
+                        {unread && <span className="size-2 rounded-full bg-primary shrink-0 mt-2" aria-hidden="true" />}
+                      </button>
+                    </li>
+                  );
+                })
               )}
             </ul>
           </div>

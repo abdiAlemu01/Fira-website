@@ -192,5 +192,87 @@ export async function runMigrations() {
     )
   `);
 
+  // ── Product details & gallery ─────────────────────────────────────────────
+  await runStep("products.description", () => sql`
+    ALTER TABLE products ADD COLUMN IF NOT EXISTS description TEXT DEFAULT ''
+  `);
+
+  await runStep("product_images table", () => sql`
+    CREATE TABLE IF NOT EXISTS product_images (
+      id SERIAL PRIMARY KEY,
+      product_id INTEGER NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+      url VARCHAR(500) NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
+  // ── Order history integrity ───────────────────────────────────────────────
+  // Snapshot the product name/price at order time so history survives product
+  // edits and deletions.
+  await runStep("orders.product_name", () => sql`
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS product_name VARCHAR(255)
+  `);
+  await runStep("orders.unit_price", () => sql`
+    ALTER TABLE orders ADD COLUMN IF NOT EXISTS unit_price DECIMAL(10, 2)
+  `);
+  await runStep("orders.product_name backfill", () => sql`
+    UPDATE orders o
+    SET product_name = p.name,
+        unit_price = COALESCE(o.unit_price, p.price)
+    FROM products p
+    WHERE p.id = o.product_id AND o.product_name IS NULL
+  `);
+
+  // Deleting a product used to CASCADE-delete every order for it. Keep the
+  // orders and just detach the product reference instead.
+  await runStep("orders.product_id ON DELETE SET NULL", () => sql`
+    DO $$
+    DECLARE constraint_name TEXT;
+    BEGIN
+      FOR constraint_name IN
+        SELECT con.conname
+        FROM pg_constraint con
+        JOIN pg_attribute att
+          ON att.attrelid = con.conrelid AND att.attnum = ANY (con.conkey)
+        WHERE con.conrelid = 'orders'::regclass
+          AND con.contype = 'f'
+          AND con.confrelid = 'products'::regclass
+          AND att.attname = 'product_id'
+          AND con.confdeltype <> 'n'
+      LOOP
+        EXECUTE format('ALTER TABLE orders DROP CONSTRAINT %I', constraint_name);
+      END LOOP;
+
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint con
+        WHERE con.conrelid = 'orders'::regclass
+          AND con.contype = 'f'
+          AND con.confrelid = 'products'::regclass
+      ) THEN
+        ALTER TABLE orders
+          ADD CONSTRAINT orders_product_id_fkey
+          FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL;
+      END IF;
+    END $$
+  `);
+
+  // ── Indexes for the hot query paths ───────────────────────────────────────
+  const indexes = [
+    ["products created_at index", () => sql`CREATE INDEX IF NOT EXISTS products_created_at_idx ON products(created_at DESC)`],
+    ["product_images product index", () => sql`CREATE INDEX IF NOT EXISTS product_images_product_idx ON product_images(product_id, position)`],
+    ["orders customer index", () => sql`CREATE INDEX IF NOT EXISTS orders_customer_created_idx ON orders(customer_id, created_at DESC)`],
+    ["orders created_at index", () => sql`CREATE INDEX IF NOT EXISTS orders_created_at_idx ON orders(created_at DESC)`],
+    ["notifications user index", () => sql`CREATE INDEX IF NOT EXISTS notifications_user_created_idx ON notifications(user_id, created_at DESC)`],
+    ["notifications unread index", () => sql`CREATE INDEX IF NOT EXISTS notifications_user_unread_idx ON notifications(user_id) WHERE read_at IS NULL`],
+    ["messages conversation index", () => sql`CREATE INDEX IF NOT EXISTS messages_conversation_created_idx ON messages(conversation_id, created_at)`],
+    ["conversations updated index", () => sql`CREATE INDEX IF NOT EXISTS conversations_updated_idx ON conversations(updated_at DESC)`],
+    ["users role index", () => sql`CREATE INDEX IF NOT EXISTS users_role_idx ON users(role)`],
+    ["contact_messages created index", () => sql`CREATE INDEX IF NOT EXISTS contact_messages_created_idx ON contact_messages(created_at DESC)`],
+  ];
+  for (const [name, query] of indexes) {
+    await runStep(name, query);
+  }
+
   console.log("Database migrations finished.");
 }

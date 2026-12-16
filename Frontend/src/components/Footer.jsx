@@ -1,4 +1,5 @@
 // Footer.jsx
+import { Link } from "react-router-dom";
 import { PackageIcon, TruckIcon, ShieldCheckIcon, TagIcon } from "lucide-react";
 
 function Footer() {
@@ -57,29 +58,29 @@ function Footer() {
             </h4>
             <ul className="space-y-2">
               <li>
-                <a href="/" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
+                <Link to="/" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
                   <span className="text-xs">▸</span> Mana
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="/about" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
+                <Link to="/about" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
                   <span className="text-xs">▸</span> Waay'ee keenya
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="/services" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
+                <Link to="/services" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
                   <span className="text-xs">▸</span> Tajajiiloota keenya
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="/contact" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
+                <Link to="/contact" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
                   <span className="text-xs">▸</span> Kaaralee qunamti keenya
-                </a>
+                </Link>
               </li>
               <li>
-                <a href="/track-order" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
+                <Link to="/track-order" className="text-base-content/70 hover:text-primary transition-colors flex items-center gap-2">
                   <span className="text-xs">▸</span> Galma'a ajajadha
-                </a>
+                </Link>
               </li>
             </ul>
           </div>
@@ -157,9 +158,9 @@ function Footer() {
                 </div>
               </li>
               <li>
-                <a href="/contact" className="btn btn-primary btn-sm w-full">
+                <Link to="/contact" className="btn btn-primary btn-sm w-full">
                   Send Message
-                </a>
+                </Link>
               </li>
             </ul>
           </div>

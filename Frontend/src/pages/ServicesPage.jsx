@@ -15,7 +15,7 @@ function ServicesPage() {
     {
       icon: TruckIcon,
       title: "Suphaa eelee biddeena fi daaboo",
-      image: "/se.png",
+      image: "/se.webp",
       description:"Suphaa eelee biddeena fi daaboo kaamiyu ni keenina.",
       features: [
 
@@ -24,7 +24,7 @@ function ServicesPage() {
     {
       icon: PackageSearchIcon,
       title: "Suphaa istoovi",
-       image: "/istove.png",
+       image: "/istove.webp",
       description:"Suphaa istoovi garagaraa kaamiyu ni keenina.",
       features: [
         // "Real-time status updates",
@@ -36,42 +36,42 @@ function ServicesPage() {
     {
       icon: HeadphonesIcon,
       title: "Diishi hidhu fi sirreessu",
-       image: "/tv.png",
+       image: "/tv.webp",
       description:"Diishi fi TV sirreesu fi hidhu kaamiyu ni keenina.",
       
     },
     {
       icon: PackageIcon,
       title: "Suphaa maashina buna, shunkurti fi juusi",
-       image: "/co.png",
+       image: "/co.webp",
       description: "Suphaa maashina buna, shunkurti fi juusi kaamiyu ni keenina .",
       
     },
     {
       icon: UsersIcon,
       title: "Generator fi ispiikari sagantaa garaagaraf kirreesu",
-      image: "/gs.png",
+      image: "/gs.webp",
       description: "Generator fi ispiikari sagantaa garaagaraf kirreesu kaamiyu ni keenina.",
       
     },
     {
       icon: RefreshCwIcon,
       title: "Suphaa mobile fi muuziqa fee'u",
-      image: "/pm.png",
+      image: "/pm.webp",
       description: "Suphaa mobile fi memory irrati muziqaa fee'u kaamiyu ni keenina.",
       
     },
     {
       icon: TrendingUpIcon,
       title: "Electric sirreesu fi hidhu",
-     image: "/elec.png",
+     image: "/elec.webp",
       description: "Electric sirreesu fi hidhu kaamiyu ni keenina.",
      
     },
     {
       icon: CreditCardIcon,
       title: "Gurgurtaa meeshalee electronics haara ",
-      image:"/me.png",
+      image:"/me.webp",
       description: "Gurgurtaa meeshalee electronics haara hedduu kennuu irrati argaamna. isaan muraasni:",
       features: [
         "Eelee biddeena fi daaboo",
@@ -94,7 +94,7 @@ function ServicesPage() {
     <div className="min-h-screen bg-gradient-to-br from-base-100 via-base-200 to-base-300">
       {/* Header */}
       <div className="relative bg-gradient-to-r from-primary via-primary/90 to-secondary text-primary-content py-20 px-4">
-        <div className="absolute inset-0 bg-[url('/data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48cGF0aCBkPSJNMzYgMzR2LTRoLTR2NGg0ek0yMCAzNHYtNGgtNHY0aDR6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-20"></div>
+        <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHZpZXdCb3g9IjAgMCA2MCA2MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48ZyBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPjxnIGZpbGw9IiNmZmZmZmYiIGZpbGwtb3BhY2l0eT0iMC4xIj48cGF0aCBkPSJNMzYgMzR2LTRoLTR2NGg0ek0yMCAzNHYtNGgtNHY0aDR6Ii8+PC9nPjwvZz48L3N2Zz4=')] opacity-20"></div>
         <div className="relative max-w-4xl mx-auto text-center">
           <h1 className="text-4xl md:text-6xl font-bold mb-6 tracking-tight">Tajaajiloota Keenya</h1>
           <p className="text-lg md:text-xl text-primary-content/90 max-w-2xl mx-auto leading-relaxed">
@@ -132,7 +132,7 @@ function ServicesPage() {
                   {/* Image or Icon */}
                   {service.image ? (
                     <div className="flex justify-center mb-4 rounded-xl overflow-hidden bg-base-200/50">
-                      <img src={service.image} alt={service.title} className="w-full h-48 sm:h-64 lg:h-72 object-contain transition-transform duration-500 group-hover:scale-105" />
+                      <img src={service.image} alt={service.title} loading="lazy" decoding="async" className="w-full h-48 sm:h-64 lg:h-72 object-contain transition-transform duration-500 group-hover:scale-105" />
                     </div>
                   ) : (
                     <div className="flex justify-center mb-4">

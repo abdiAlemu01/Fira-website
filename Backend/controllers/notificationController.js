@@ -1,65 +1,47 @@
 import { sql } from "../config/db.js";
+import { notFound, sendSuccess } from "../lib/http.js";
+import { parseId } from "../lib/validation.js";
 
 export const getNotifications = async (req, res) => {
-  try {
-    const notifications = await sql`
+  const userId = req.currentUser.id;
+
+  const [notifications, unread] = await Promise.all([
+    sql`
       SELECT id, type, title, body, order_id, read_at, created_at
       FROM notifications
-      WHERE user_id = ${req.currentUser.id}
+      WHERE user_id = ${userId}
       ORDER BY created_at DESC
       LIMIT 50
-    `;
-
-    const unread = await sql`
+    `,
+    sql`
       SELECT COUNT(*)::int AS count
       FROM notifications
-      WHERE user_id = ${req.currentUser.id} AND read_at IS NULL
-    `;
+      WHERE user_id = ${userId} AND read_at IS NULL
+    `,
+  ]);
 
-    res.status(200).json({
-      success: true,
-      data: notifications,
-      unreadCount: unread[0]?.count || 0,
-    });
-  } catch (error) {
-    console.log("Error in getNotifications", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+  sendSuccess(res, notifications, { unreadCount: unread[0]?.count || 0 });
 };
 
 export const markNotificationRead = async (req, res) => {
-  const { id } = req.params;
+  const id = parseId(req.params.id, "notification id");
 
-  try {
-    const rows = await sql`
-      UPDATE notifications
-      SET read_at = CURRENT_TIMESTAMP
-      WHERE id = ${id} AND user_id = ${req.currentUser.id}
-      RETURNING id, read_at
-    `;
+  const rows = await sql`
+    UPDATE notifications
+    SET read_at = COALESCE(read_at, CURRENT_TIMESTAMP)
+    WHERE id = ${id} AND user_id = ${req.currentUser.id}
+    RETURNING id, read_at
+  `;
 
-    if (rows.length === 0) {
-      return res.status(404).json({ success: false, message: "Notification not found" });
-    }
-
-    res.status(200).json({ success: true, data: rows[0] });
-  } catch (error) {
-    console.log("Error in markNotificationRead", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+  if (rows.length === 0) throw notFound("Notification not found");
+  sendSuccess(res, rows[0]);
 };
 
 export const markAllNotificationsRead = async (req, res) => {
-  try {
-    await sql`
-      UPDATE notifications
-      SET read_at = CURRENT_TIMESTAMP
-      WHERE user_id = ${req.currentUser.id} AND read_at IS NULL
-    `;
-
-    res.status(200).json({ success: true });
-  } catch (error) {
-    console.log("Error in markAllNotificationsRead", error);
-    res.status(500).json({ success: false, message: "Server error" });
-  }
+  await sql`
+    UPDATE notifications
+    SET read_at = CURRENT_TIMESTAMP
+    WHERE user_id = ${req.currentUser.id} AND read_at IS NULL
+  `;
+  sendSuccess(res, null);
 };

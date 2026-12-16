@@ -16,12 +16,14 @@ import { sql } from "./config/db.js";
 import { aj } from "./lib/arcjet.js";
 import { attachCurrentUser } from "./middleware/authMiddleware.js";
 import { runMigrations } from "./config/migrations.js";
+import { errorHandler } from "./lib/http.js";
+import { LOCAL_UPLOAD_DIR, usesLocalUploads } from "./middleware/upload.js";
 
 dotenv.config();
 const app = express();
 app.set("trust proxy", true);
 const PORT = process.env.PORT || 3000;
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
 
 const allowedOrigins = [
   "http://localhost:5173",
@@ -37,11 +39,12 @@ app.use(
       // Allow requests with no origin (mobile apps, Postman, etc.)
       if (!origin) return callback(null, true);
       
-      if (allowedOrigins.indexOf(origin) !== -1) {
+      if (allowedOrigins.includes(origin)) {
         callback(null, true);
       } else {
+        // Respond without CORS headers (browser blocks it) instead of a 500.
         console.log(`CORS blocked origin: ${origin}`);
-        callback(new Error(`CORS policy: Origin ${origin} not allowed`));
+        callback(null, false);
       }
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -68,14 +71,17 @@ app.get("/", (req, res) => {
 });
 
 app.get("/api/health", (req, res) => {
-  res.json({ 
-    status: "healthy", 
-    database: "connected",
-    timestamp: new Date().toISOString() 
+  res.json({
+    status: "healthy",
+    timestamp: new Date().toISOString(),
   });
 });
 
-// Images are now stored on Cloudinary CDN — no local /uploads/ static serving needed
+// Images are stored on Cloudinary. In local development without Cloudinary
+// credentials they are stored on disk and served from here instead.
+if (usesLocalUploads) {
+  app.use("/uploads", express.static(LOCAL_UPLOAD_DIR, { maxAge: "7d" }));
+}
 
 // Arcjet rate-limiting / bot-protection middleware
 app.use(async (req, res, next) => {
@@ -122,30 +128,31 @@ app.use("/api/messages", messageRoutes);
 
 // 404 handler for undefined routes
 app.use((req, res) => {
-  res.status(404).json({ 
-    error: "Route not found", 
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
     path: req.path,
-    method: req.method 
+    method: req.method,
   });
 });
 
-// Global error handler
-app.use((err, req, res, next) => {
-  console.error("Error:", err.message);
-  console.error("Stack:", err.stack);
-  
-  res.status(err.status || 500).json({
-    error: err.message || "Internal server error",
-    path: req.path,
-  });
-});
+// Global error handler: consistent { success: false, message } responses
+app.use(errorHandler);
 
 async function seedAdmin() {
   const adminName = process.env.ADMIN_NAME || "System Admin";
   const adminPhone = process.env.ADMIN_PHONE || "+251900000000";
   const adminUsername = process.env.ADMIN_USERNAME || "system-admin";
-  const adminPassword = process.env.ADMIN_PASSWORD || "admin123";
-  const hashedAdminPassword = await bcrypt.hash(adminPassword, 10);
+  const adminPassword = process.env.ADMIN_PASSWORD;
+
+  if (!adminPassword) {
+    if (process.env.NODE_ENV === "production") {
+      console.warn("⚠ ADMIN_PASSWORD is not set; skipping default admin creation.");
+      return;
+    }
+    console.warn("⚠ ADMIN_PASSWORD is not set; using the development default 'admin123'.");
+  }
+  const hashedAdminPassword = await bcrypt.hash(adminPassword || "admin123", 10);
 
   await sql`
     INSERT INTO users (username, full_name, phone_number, password, role)

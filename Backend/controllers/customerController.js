@@ -1,145 +1,75 @@
 import { sql } from "../config/db.js";
 import { sendSMS } from "../lib/smsService.js";
+import { notFound, sendSuccess } from "../lib/http.js";
+import { optionalText, requireText } from "../lib/validation.js";
 
-export const getAllCustomers = async (req, res) => {
-  try {
-    const customers = await sql`
-      SELECT id, full_name, phone_number, role, created_at
-      FROM users
-      WHERE role = 'customer'
-      ORDER BY created_at DESC
-    `;
+export const getAllCustomers = async (_req, res) => {
+  // One aggregate join instead of a per-customer order count query.
+  const customers = await sql`
+    SELECT u.id, u.full_name, u.phone_number, u.role, u.created_at,
+           COUNT(o.id)::int AS total_orders,
+           COUNT(o.id) FILTER (WHERE o.status = 'Placed')::int AS pending_orders,
+           MAX(o.created_at) AS last_order_at
+    FROM users u
+    LEFT JOIN orders o ON o.customer_id = u.id
+    WHERE u.role = 'customer'
+    GROUP BY u.id
+    ORDER BY u.created_at DESC
+  `;
+  sendSuccess(res, customers);
+};
 
-    res.status(200).json({
-      success: true,
-      data: customers,
-    });
-  } catch (error) {
-    console.log("Error in getAllCustomers", error);
-    res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
-  }
+const findCustomerByPhone = async (phoneNumber) => {
+  const rows = await sql`
+    SELECT id, full_name, phone_number, role, created_at
+    FROM users
+    WHERE phone_number = ${phoneNumber} AND role = 'customer'
+    LIMIT 1
+  `;
+  return rows[0] || null;
 };
 
 export const getCustomerByPhone = async (req, res) => {
-  const phoneNumber = req.query.phoneNumber?.trim();
+  const phoneNumber = requireText(req.query.phoneNumber, "Phone number", { max: 30 });
+  const customer = await findCustomerByPhone(phoneNumber);
+  if (!customer) throw notFound("Customer not found");
 
-  if (!phoneNumber) {
-    return res.status(400).json({
-      success: false,
-      message: "Phone number is required",
-    });
-  }
-
-  try {
-    const customers = await sql`
-      SELECT id, full_name, phone_number, role, created_at
-      FROM users
-      WHERE phone_number = ${phoneNumber}
-      AND role = 'customer'
-      LIMIT 1
-    `;
-
-    if (customers.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Customer not found",
-      });
-    }
-
-    const customer = customers[0];
-
-    const promotions = await sql`
+  const [promotions, orderSummary] = await Promise.all([
+    sql`
       SELECT id, title, message, discount_percent, created_at
       FROM promotions
       WHERE phone_number = ${phoneNumber}
       ORDER BY created_at DESC
-    `;
+    `,
+    sql`SELECT COUNT(*)::int AS total_orders FROM orders WHERE customer_id = ${customer.id}`,
+  ]);
 
-    const orderSummary = await sql`
-      SELECT COUNT(*)::int AS total_orders
-      FROM orders
-      WHERE customer_id = ${customer.id}
-    `;
-
-    res.status(200).json({
-      success: true,
-      data: {
-        customer,
-        promotions,
-        totalOrders: orderSummary[0]?.total_orders || 0,
-      },
-    });
-  } catch (error) {
-    console.log("Error in getCustomerByPhone", error);
-    res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
-  }
+  sendSuccess(res, {
+    customer,
+    promotions,
+    totalOrders: orderSummary[0]?.total_orders || 0,
+  });
 };
 
 export const createPromotion = async (req, res) => {
-  const { phoneNumber, title, message, discountPercent } = req.body;
+  const phoneNumber = requireText(req.body.phoneNumber, "Phone number", { max: 30 });
+  const title = requireText(req.body.title, "Promotion title", { max: 255 });
+  const message = optionalText(req.body.message, "Message", { max: 1000 });
+  const discountPercent = Math.min(100, Math.max(0, Number(req.body.discountPercent) || 0));
 
-  if (!phoneNumber?.trim() || !title?.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Phone number and promotion title are required",
-    });
-  }
+  const customer = await findCustomerByPhone(phoneNumber);
+  if (!customer) throw notFound("Customer not found for this phone number");
 
-  try {
-    const customers = await sql`
-      SELECT id, phone_number
-      FROM users
-      WHERE phone_number = ${phoneNumber.trim()}
-      AND role = 'customer'
-      LIMIT 1
-    `;
+  const promotions = await sql`
+    INSERT INTO promotions (customer_id, phone_number, title, message, discount_percent, created_by)
+    VALUES (${customer.id}, ${customer.phone_number}, ${title}, ${message}, ${discountPercent}, ${req.currentUser.id})
+    RETURNING id, customer_id, phone_number, title, message, discount_percent, created_at
+  `;
 
-    if (customers.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Customer not found for this phone number",
-      });
-    }
+  const smsMessage = `🎉 ${title}\n\n${message}\n${discountPercent ? `Discount: ${discountPercent}%` : ""}\n\nThank you for being our valued customer!`;
+  sendSMS(customer.phone_number, smsMessage).catch((error) =>
+    console.error("Promotion SMS failed:", error.message)
+  );
 
-    const promotions = await sql`
-      INSERT INTO promotions (
-        customer_id,
-        phone_number,
-        title,
-        message,
-        discount_percent,
-        created_by
-      )
-      VALUES (
-        ${customers[0].id},
-        ${customers[0].phone_number},
-        ${title.trim()},
-        ${message?.trim() || ""},
-        ${discountPercent || 0},
-        ${req.currentUser.id}
-      )
-      RETURNING id, customer_id, phone_number, title, message, discount_percent, created_at
-    `;
-
-    // Send SMS notification to customer
-    const smsMessage = `🎉 ${title.trim()}\n\n${message?.trim() || ""}\n${discountPercent ? `Discount: ${discountPercent}%` : ""}\n\nThank you for being our valued customer!`;
-    await sendSMS(customers[0].phone_number, smsMessage);
-
-    res.status(201).json({
-      success: true,
-      data: promotions[0],
-    });
-  } catch (error) {
-    console.log("Error in createPromotion", error);
-    res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
-  }
+  sendSuccess(res, promotions[0], { status: 201 });
 };

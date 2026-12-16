@@ -1,9 +1,18 @@
 // useThemeStore.jsx
 import { create } from "zustand";
-export const useThemeStore = create((set) => ({
-  theme: localStorage.getItem("preferred-theme") || "forest",
-  setTheme: (theme) => {
-    localStorage.setItem("preferred-theme", theme);
-    set({ theme });
-  },
-}));
+import { persist } from "zustand/middleware";
+
+const LEGACY_THEME_KEY = "preferred-theme";
+
+const legacyTheme =
+  typeof window !== "undefined" ? window.localStorage.getItem(LEGACY_THEME_KEY) : null;
+
+export const useThemeStore = create(
+  persist(
+    (set) => ({
+      theme: legacyTheme || "forest",
+      setTheme: (theme) => set({ theme }),
+    }),
+    { name: "fira-theme" }
+  )
+);

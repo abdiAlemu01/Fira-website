@@ -1,64 +1,23 @@
-import { MailIcon, PhoneIcon, MapPinIcon, MessageSquareIcon, HelpCircleIcon } from "lucide-react";
+import { MailIcon, PhoneIcon, MapPinIcon } from "lucide-react";
 import { useState } from "react";
-import axios from "axios";
+import { getErrorMessage } from "../api/client";
+import { LABELS } from "../constants/labels";
+import { useSendContactMessage } from "../hooks/useAdminData";
 
-const BASE_URL = 'http://localhost:3000';
+const EMPTY_FORM = { name: "", phone: "", message: "" };
 
 function ContactPage() {
   const [activeTab, setActiveTab] = useState("contact");
-  const [formData, setFormData] = useState({
-    name: "",
-    phone: "",
-    message: "",
-  });
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [formData, setFormData] = useState(EMPTY_FORM);
+  const sendMessage = useSendContactMessage();
+  const isSubmitting = sendMessage.isPending;
+  const submitSuccess = sendMessage.isSuccess;
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
-    setIsSubmitting(true);
-
-    try {
-      await axios.post(`${BASE_URL}/api/messages`, formData);
-      setSubmitSuccess(true);
-      setFormData({ name: "", phone: "", message: "" });
-      setTimeout(() => setSubmitSuccess(false), 3000);
-    } catch (error) {
-      console.error("Error sending message:", error);
-      alert("Ergaan keessan hin milkoofnee \n netwoorki keessan mirkaneefadha yaala ?");
-    } finally {
-      setIsSubmitting(false);
-    }
+    if (isSubmitting) return;
+    sendMessage.mutate(formData, { onSuccess: () => setFormData(EMPTY_FORM) });
   };
-
-  const faqs = [
-    {
-      question: "What are your shipping options?",
-      answer: "We offer standard, express, and same-day delivery options. Shipping costs vary based on location and delivery speed."
-    },
-    {
-      question: "How can I track my order?",
-      answer: "You can track your order using the tracking number sent to your phone, or visit our Track Order page and enter your order number."
-    },
-    {
-      question: "What is your return policy?",
-      answer: "We offer a 2-day return policy. Items must be unused and in original packaging. Return shipping is free for eligible items."
-    },
-    {
-      question: "How do I cancel my order?",
-      answer: "You can cancel your order within 24 hours of placement. Go to your order history and click 'Cancel Order' or contact customer support."
-    },
-    
-    {
-      question: "What payment methods do you accept?",
-      answer: "We accept all major E-birr, TeleBirr, mobile money, and bank transfers. We also offer installment payment options."
-    },
-    
-    {
-      question: "Can I change my delivery Goods?",
-      answer: "Yes, you can change your delivery address within 24 hours of order placement by contacting customer support."
-    }
-  ];
 
   return (
     <div className="container mx-auto px-4 py-16">
@@ -72,13 +31,14 @@ function ContactPage() {
 
         {/* Tabs */}
         <div className="tabs tabs-boxed mb-8 justify-center bg-base-100 shadow-lg p-2">
-          <a 
+          <button
+            type="button"
             className={`tab tab-lg ${activeTab === "contact" ? "tab-active" : ""}`}
             onClick={() => setActiveTab("contact")}
           >
             <PhoneIcon className="size-4 mr-2" />
             Kaaralee qunamti
-          </a>
+          </button>
           
           
         </div>
@@ -91,8 +51,13 @@ function ContactPage() {
               <div className="card-body">
                 <h2 className="card-title text-2xl mb-4">Kara erga gababaf</h2>
                 {submitSuccess && (
-                  <div className="alert alert-success mb-4">
-                    <span>Erga keessan ergadheeraa!.</span>
+                  <div role="status" className="alert alert-success mb-4">
+                    <span>{LABELS.contactSent}</span>
+                  </div>
+                )}
+                {sendMessage.isError && (
+                  <div role="alert" className="alert alert-error mb-4">
+                    <span>{getErrorMessage(sendMessage.error)}</span>
                   </div>
                 )}
                 <form onSubmit={handleSubmit} className="space-y-4">
@@ -115,7 +80,9 @@ function ContactPage() {
                       <span className="label-text">Lakkoofsa bilbila</span>
                     </label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="tel"
+                      autoComplete="tel"
                       placeholder="lakkoofsa keessan bilbila galchaa...."
                       className="input input-bordered w-full"
                       value={formData.phone}
@@ -152,7 +119,7 @@ function ContactPage() {
                     <PhoneIcon className="size-6 text-primary mt-1" />
                     <div>
                       <h3 className="font-semibold mb-1">Lakkoofsa bilbila keenya</h3>
-                      <p className="text-base-content/70">09 73 96 36 04</p>
+                      <a href="tel:+251973963604" className="text-base-content/70 hover:text-primary">09 73 96 36 04</a>
                     </div>
                   </div>
                 </div>

@@ -1,73 +1,45 @@
+// Contact-form messages (public "Contact us" form). Private customer ↔ admin
+// conversations live in chatController.
 import { sql } from "../config/db.js";
+import { notFound, sendSuccess } from "../lib/http.js";
+import { parseId, parsePhone, requireText } from "../lib/validation.js";
+import { notifyAdmins, notifySafely } from "../lib/notificationHelper.js";
 
 export const sendMessage = async (req, res) => {
-  const { name, phone, message } = req.body;
+  const name = requireText(req.body.name, "Name", { max: 255 });
+  const phone = parsePhone(req.body.phone);
+  const message = requireText(req.body.message, "Message", { max: 2000 });
 
-  if (!name?.trim() || !phone?.trim() || !message?.trim()) {
-    return res.status(400).json({
-      success: false,
-      message: "Name, phone, and message are required",
-    });
-  }
+  const rows = await sql`
+    INSERT INTO contact_messages (name, phone, message)
+    VALUES (${name}, ${phone}, ${message})
+    RETURNING id, name, phone, message, created_at
+  `;
 
-  try {
-    const newMessage = await sql`
-      INSERT INTO contact_messages (name, phone, message)
-      VALUES (${name.trim()}, ${phone.trim()}, ${message.trim()})
-      RETURNING *
-    `;
+  await notifySafely(() =>
+    notifyAdmins({
+      type: "contact_message",
+      title: `Ergaa qunnamtii: ${name}`,
+      body: message.slice(0, 120),
+    })
+  );
 
-    res.status(201).json({
-      success: true,
-      data: newMessage[0],
-    });
-  } catch (error) {
-    console.log("Error in sendMessage", error);
-    res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
-  }
+  sendSuccess(res, rows[0], { status: 201 });
 };
 
-export const getMessages = async (req, res) => {
-  try {
-    const messages = await sql`
-      SELECT * FROM contact_messages
-      ORDER BY created_at DESC
-    `;
-
-    res.status(200).json({
-      success: true,
-      data: messages,
-    });
-  } catch (error) {
-    console.log("Error in getMessages", error);
-    res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
-  }
+export const getMessages = async (_req, res) => {
+  const messages = await sql`
+    SELECT id, name, phone, message, created_at
+    FROM contact_messages
+    ORDER BY created_at DESC
+    LIMIT 200
+  `;
+  sendSuccess(res, messages);
 };
 
 export const deleteMessage = async (req, res) => {
-  const { id } = req.params;
-
-  try {
-    await sql`
-      DELETE FROM contact_messages
-      WHERE id = ${id}
-    `;
-
-    res.status(200).json({
-      success: true,
-      message: "Message deleted successfully",
-    });
-  } catch (error) {
-    console.log("Error in deleteMessage", error);
-    res.status(500).json({
-      success: false,
-      message: "Server error",
-    });
-  }
+  const id = parseId(req.params.id, "message id");
+  const rows = await sql`DELETE FROM contact_messages WHERE id = ${id} RETURNING id`;
+  if (rows.length === 0) throw notFound("Message not found");
+  sendSuccess(res, { id });
 };

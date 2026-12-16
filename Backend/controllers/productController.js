@@ -1,155 +1,115 @@
-import { sql } from "../config/db.js";
 import { sendSMS } from "../lib/smsService.js";
-export const getProducts =async(req,res)=>{
-    try {
-        const products = await sql`SELECT * FROM products
-        ORDER BY created_at DESC`;
-        console.log("Fetched products",products)
-        res.status(200).json({success:true, data:products})
+import { badRequest, notFound, sendSuccess } from "../lib/http.js";
+import {
+  optionalText,
+  parseId,
+  parsePagination,
+  parsePrice,
+  requireText,
+} from "../lib/validation.js";
+import { getUploadedFileUrl, MAX_GALLERY_IMAGES } from "../middleware/upload.js";
+import {
+  addGalleryImages,
+  countGalleryImages,
+  deleteProductRow,
+  findProductById,
+  insertProduct,
+  listCustomerPhones,
+  listProducts,
+  removeGalleryImages,
+  resolveSort,
+  updateProductRow,
+} from "../services/productService.js";
 
-    } catch (error) {
-        console.log("Error in function fetching products",error)
-        res.status(500).json({success:false,message :"server error"})
-    }
-}
-export const createProduct = async (req, res) => {
-  const { name, price } = req.body;
+const readProductFields = (body) => ({
+  name: requireText(body.name, "Product name", { max: 255 }),
+  price: parsePrice(body.price, { required: false }),
+  description: optionalText(body.description, "Description", { max: 5000 }),
+});
 
-  if (!name || !price) {
-    return res.status(400).json({
-      success: false,
-      message: "Please provide name and price"
-    });
-  }
+const uploadedUrls = (req, field) => (req.files?.[field] || []).map(getUploadedFileUrl);
 
-  if (!req.file) {
-    return res.status(400).json({
-      success: false,
-      message: "Please provide an image"
-    });
-  }
-
+const parseUrlList = (value) => {
+  if (!value) return [];
   try {
-    // Cloudinary returns the full CDN URL in req.file.path
-    const imageUrl = req.file.path;
-
-    const newProduct = await sql`
-      INSERT INTO products (name, price, image)
-      VALUES(${name}, ${price}, ${imageUrl})
-      RETURNING *
-    `;
-
-    // Get all customers to send SMS notification
-    const customers = await sql`
-      SELECT phone_number, full_name
-      FROM users
-      WHERE role = 'customer'
-    `;
-
-    // Send SMS notification to all customers
-    const smsMessage = `🆕 NEW PRODUCT ALERT!\n\n${name}\nPrice: $${price}\n\nCheck it out now on our store!\n\nThank you for being our valued customer!`;
-
-    for (const customer of customers) {
-      await sendSMS(customer.phone_number, smsMessage);
-    }
-
-    res.status(200).json({ success: true, data: newProduct[0] });
-  } catch (error) {
-    console.error("Error in create product function:", error?.message || error);
-    if (error?.http_code) {
-      console.error("Cloudinary HTTP error:", error.http_code, error.message);
-    }
-    res.status(500).json({ success: false, message: error?.message || "Server error happened" });
+    const list = Array.isArray(value) ? value : JSON.parse(value);
+    return Array.isArray(list) ? list.filter((url) => typeof url === "string") : [];
+  } catch {
+    throw badRequest("removeImages must be a JSON array of image URLs");
   }
 };
-export const getProduct =async(req,res)=>{
-    const {id}=req.params;
-    try {
-        
-        const product=await sql`SELECT * FROM products WHERE id=${id}`;
-        if(product.length ===0){
-            return res.status(404).json({success:false,message:"product is not found"})
-        }
-        res.status(200).json({success:true,data:product[0]})
-    } catch (error) {
-        console.error("Error while selecting product:", error);
-        return { error: "Database error while fetching product" };
-        
-    }
 
-}
+// Notify customers about a new product without blocking the admin's request.
+const announceNewProduct = (product) => {
+  const priceText = Number(product.price) > 0 ? `\nPrice: ${product.price} ETB` : "";
+  const message = `🆕 NEW PRODUCT ALERT!\n\n${product.name}${priceText}\n\nCheck it out now on our store!`;
+
+  listCustomerPhones()
+    .then((customers) =>
+      Promise.allSettled(customers.map((c) => sendSMS(c.phone_number, message)))
+    )
+    .catch((error) => console.error("New product SMS fan-out failed:", error.message));
+};
+
+export const getProducts = async (req, res) => {
+  const { page, limit, offset } = parsePagination(req.query, { defaultLimit: 24, maxLimit: 100 });
+  const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 100) : "";
+  const sort = resolveSort(req.query.sort);
+
+  const { products, total } = await listProducts({ search, sort, limit, offset });
+
+  sendSuccess(res, products, {
+    pagination: { page, limit, total, hasMore: offset + products.length < total },
+  });
+};
+
+export const getProduct = async (req, res) => {
+  const product = await findProductById(parseId(req.params.id, "product id"));
+  if (!product) throw notFound("Product not found");
+  sendSuccess(res, product);
+};
+
+export const createProduct = async (req, res) => {
+  const fields = readProductFields(req.body);
+  const [mainImage] = uploadedUrls(req, "image");
+  const galleryImages = uploadedUrls(req, "images");
+
+  // The first gallery image becomes the main image if no explicit one was sent.
+  const image = mainImage || galleryImages.shift();
+  if (!image) throw badRequest("Please add at least one product image");
+
+  const product = await insertProduct({ ...fields, image, galleryImages });
+  announceNewProduct(product);
+
+  sendSuccess(res, product, { status: 201 });
+};
 
 export const updateProduct = async (req, res) => {
-  const { id } = req.params;
-  const { name, price } = req.body;
+  const id = parseId(req.params.id, "product id");
+  const fields = readProductFields(req.body);
+  const [mainImage] = uploadedUrls(req, "image");
+  const newGalleryImages = uploadedUrls(req, "images");
+  const removeImages = parseUrlList(req.body.removeImages);
 
-  try {
-    if (!name || !price) {
-      return res.status(400).json({
-        success: false,
-        message: "Name and price are required"
-      });
+  const updated = await updateProductRow(id, { ...fields, image: mainImage || null });
+  if (!updated) throw notFound("Product not found");
+
+  await removeGalleryImages(id, removeImages);
+
+  if (newGalleryImages.length > 0) {
+    const existing = await countGalleryImages(id);
+    if (existing + newGalleryImages.length > MAX_GALLERY_IMAGES) {
+      throw badRequest(`A product can have at most ${MAX_GALLERY_IMAGES} extra images`);
     }
-
-    let image;
-
-    // If a new file was uploaded, Cloudinary returns full CDN URL in req.file.path
-    if (req.file) {
-      image = req.file.path;
-    } else {
-      // Keep the existing image if no new file uploaded
-      const existingProduct = await sql`
-        SELECT image FROM products WHERE id = ${id} LIMIT 1
-      `;
-      if (existingProduct.length === 0) {
-        return res.status(404).json({
-          success: false,
-          message: "Product not found"
-        });
-      }
-      image = existingProduct[0].image;
-    }
-
-    // Update query
-    const updateProduct = await sql`
-      UPDATE products
-      SET name = ${name}, price = ${price}, image = ${image}
-      WHERE id = ${id}
-      RETURNING *;
-    `;
-
-    // If no product found
-    if (updateProduct.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Product not found"
-      });
-    }
-
-    // Success
-    res.status(200).json({
-      success: true,
-      data: updateProduct[0]
-    });
-
-  } catch (error) {
-    console.error("Error updating product:", error);
-    res.status(500).json({ error: "Internal server error" });
+    await addGalleryImages(id, newGalleryImages);
   }
+
+  sendSuccess(res, await findProductById(id));
 };
 
-export const deleteProduct =async(req,res)=>{
-    const {id}=req.params;
-    try {
-        const deleteProduct=await sql`DELETE FROM products WHERE id=${id} RETURNING *`;
-        if(deleteProduct.length ===0){
-            return res.status(404).json({success:false,message:"product not found"})
-        }
-        res.status(200).json({success:true,data:deleteProduct[0]})
-    } catch (error) {
-        console.log("Error in delete product function",error)
-        res.status(500).json({success:false,message:"server error happened"})
-        
-    }
-
-}
+export const deleteProduct = async (req, res) => {
+  const deleted = await deleteProductRow(parseId(req.params.id, "product id"));
+  if (!deleted) throw notFound("Product not found");
+  // Existing orders keep their product name snapshot (product_id becomes NULL).
+  sendSuccess(res, deleted);
+};

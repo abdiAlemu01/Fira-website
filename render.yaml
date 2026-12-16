@@ -32,6 +32,8 @@ services:
         value: system-admin
       - key: ADMIN_PASSWORD
         sync: false
+      - key: AUTH_SECRET
+        generateValue: true
       - key: ARCJET_KEY
         sync: false
       - key: ARCJET_ENV
